@@ -109,4 +109,4 @@ Questions, ideas and bug reports: the [Style Deck thread on the unRAID forum](ht
 | `api.php`, `include/` | Saving, backups, import and hand back |
 | `tools/update-md5.php` | Refreshes the file checksums in the `.plg` |
 
-**Releasing:** change `<!ENTITY version>` in `style.deck.plg`, add a `###<version>` entry at the top of `<CHANGES>`, commit and push. The `release` GitHub Action updates the MD5s and tags the version (pull once afterwards). One-time repo setting: Settings › Actions › General › Workflow permissions › **Read and write permissions**.
+**Releasing:** change `<!ENTITY version>` in `style.deck.plg`, add a `###<version>` entry at the top of `<CHANGES>`, commit and push. The `release` GitHub Action writes the MD5s and SHA256s, tags the version and creates the GitHub release (pull once afterwards). A released version is never changed: if plugin files change without a new version, the workflow stops and says so. Details in [RELEASING.md](RELEASING.md).

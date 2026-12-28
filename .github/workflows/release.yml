@@ -1,14 +1,18 @@
 name: release
 
-# Releases the plugin automatically on every push to main, so updating is just:
-#   edit files -> change <!ENTITY version "..."> and add ###<version> notes in the .plg -> commit -> push.
+# Releases Style Deck automatically on every push to main, so updating is just:
+#   edit files -> change <!ENTITY version "..."> and add a ###<version> entry at the top of <CHANGES>
+#   in style.deck.plg -> commit -> push.    (See RELEASING.md.)
 #
-# What it does (no manual MD5 tool or tag needed):
-#   1. Checks the newest ###<version> entry in <CHANGES> matches the version line (stops if not).
-#   2. Recomputes every <MD5> and <SHA256> from the file its <URL>&src;/...</URL> names, exactly as GitHub serves it.
-#   3. Commits the .plg back to main when a hash changed ([skip ci], so this doesn't loop).
-#      -> After a push, pull once in GitHub Desktop before your next push.
-#   4. Creates and pushes the version tag, because the .plg downloads its files from that tag.
+# What it does:
+#   1. Checks the newest ###<version> entry in <CHANGES> matches the version line, and that the .plg is valid XML.
+#   2. A version that is already released is never changed: if the plugin's files differ from what that version
+#      shipped, it stops and asks for a new version (otherwise people who already have it would never be offered
+#      the change). Pushes that only change the README, screenshots etc. are fine and release nothing.
+#   3. For a new version: writes every <MD5> (Community Applications requires it) and <SHA256> (Unraid checks both)
+#      from the files exactly as committed, commits the .plg back to main ([skip ci], so this doesn't loop),
+#      tags the version (the .plg downloads its files from that tag) and creates the GitHub release with the notes.
+#   -> After a release, pull once in GitHub Desktop before your next push.
 #
 # One-time repo setting: Settings > Actions > General > Workflow permissions > "Read and write permissions".
 
@@ -18,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write        # commit the hashes, push the version tag, create the release
 
 concurrency:
   group: release
@@ -30,14 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0          # the tags too, to see what each version shipped
 
-      - name: Check release notes, refresh MD5s
+      - name: Check the version, release notes and hashes
         id: plg
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import glob, hashlib, os, re, sys, xml.dom.minidom
+          import glob, hashlib, os, re, subprocess, sys, xml.dom.minidom
           plgs = [p for p in glob.glob("*.plg")]
           if len(plgs) != 1:
               sys.exit(f"::error::expected exactly one .plg at the repo root, found {plgs}")
@@ -53,45 +57,69 @@ jobs:
               sys.exit(f"::error::no ###{version} release notes in <CHANGES>")
           if first.group(1) != version:
               sys.exit(f"::error::the newest release notes are ###{first.group(1)} but the version is {version}: change the version line to {first.group(1)} (or put ###{version} first)")
+          try:
+              xml.dom.minidom.parseString(text.encode("utf-8"))
+          except Exception as e:
+              sys.exit(f"::error::{plg} is not valid XML (an & or < in the release notes? write &amp; and &lt;): {e}")
+
+          files = re.findall(r"<URL>&src;/([^<]+)</URL>", text)
+          for f in files:
+              if not os.path.isfile(f):
+                  sys.exit(f"::error::{plg} downloads {f}, which is not in the repo")
+
+          # Already released? Then its files must not change.
+          released = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{version}"], capture_output=True).returncode == 0
+          if released:
+              diff = subprocess.run(["git", "diff", "--name-only", version, "HEAD", "--"] + files, capture_output=True, text=True, check=True).stdout.split()
+              if diff:
+                  sys.exit(f"::error::version {version} is already released, but these plugin files changed since: {', '.join(diff)}. "
+                           f"Change <!ENTITY version> (a second release on the same day: {version}a) and add a ###<version> entry at the top of <CHANGES>.")
+
           changed = 0
           def fix(mm):
               global changed
-              path = mm.group(2)
-              if not os.path.isfile(path):
-                  sys.exit(f"::error::{plg} downloads {path}, which is not in the repo")
-              data = open(path, "rb").read()
+              data = open(mm.group(2), "rb").read()
               md5 = hashlib.md5(data).hexdigest()
               sha = hashlib.sha256(data).hexdigest()
               if md5 != mm.group(3) or sha != (mm.group(4) or ""):
                   changed += 1
-                  print(f"  {md5}  {sha}  {path}")
+                  print(f"  {md5}  {sha}  {mm.group(2)}")
               return f"{mm.group(1)}<MD5>{md5}</MD5><SHA256>{sha}</SHA256>"
-          # every downloaded file gets an MD5 (Community Applications requires it) and a SHA256 (added if missing)
           new = re.sub(r"(<URL>&src;/([^<]+)</URL>)<MD5>([0-9a-fA-F]{32})</MD5>(?:<SHA256>([0-9a-fA-F]{64})</SHA256>)?", fix, text)
-          try:
-              xml.dom.minidom.parseString(new.encode("utf-8"))
-          except Exception as e:
-              sys.exit(f"::error::{plg} is not valid XML: {e}")
+          if released and changed:
+              sys.exit(f"::error::the hashes in {plg} do not match the files version {version} shipped. Run tools/update-md5.php or change the version.")
           if new != text:
               open(plg, "w", encoding="utf-8", newline="\n").write(new)
-          print(f"{plg} {version}: {changed} file hash(es) updated")
+          print(f"{plg} {version}: {'already released, files unchanged' if released else 'new version'}; {changed} file hash(es) updated")
           with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-              fh.write(f"version={version}\nplg={plg}\n")
+              fh.write(f"version={version}\nplg={plg}\nreleased={'yes' if released else 'no'}\n")
           PY
 
-      - name: Commit the .plg and tag the version
+      - name: Commit the hashes, tag and release
         env:
           VERSION: ${{ steps.plg.outputs.version }}
           PLG: ${{ steps.plg.outputs.plg }}
+          RELEASED: ${{ steps.plg.outputs.released }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- "$PLG"; then
-            git add "$PLG"
-            git commit -m "Release $VERSION: MD5s and SHA256s [skip ci]"
-            git push origin HEAD:main
+          if [ "$RELEASED" = "yes" ]; then
+            echo "Version $VERSION is already released and its files are unchanged: nothing to release."
+          else
+            if ! git diff --quiet -- "$PLG"; then
+              git add "$PLG"
+              git commit -m "Release $VERSION: MD5s and SHA256s [skip ci]"
+              git push origin HEAD:main
+            fi
+            git tag "$VERSION"
+            git push origin "refs/tags/$VERSION"
           fi
-          git tag -f "$VERSION"
-          git push -f origin "refs/tags/$VERSION"
-          echo "### Released $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          # The GitHub release, with the notes under ###<version> (also made for a version released before this step existed)
+          if ! gh release view "$VERSION" >/dev/null 2>&1; then
+            notes=$(awk -v v="###$VERSION" '$0 == v { f = 1; next } /^###/ || /<\/CHANGES>/ { if (f) exit } f' "$PLG")
+            gh release create "$VERSION" --verify-tag --title "$VERSION" --notes "$notes"
+          fi
+          echo "### Style Deck $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Install / update URL: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/$PLG" >> "$GITHUB_STEP_SUMMARY"
