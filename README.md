@@ -12,6 +12,7 @@
   <img alt="Imports Custom WebUI CSS" src="https://img.shields.io/badge/imports-Custom%20WebUI%20CSS-d45e0b">
   <img alt="Changes no Unraid files" src="https://img.shields.io/badge/Unraid%20files%20changed-none-2ea043">
   <img alt="Every save backed up" src="https://img.shields.io/badge/backups-every%20save-555">
+  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
 <p align="center">

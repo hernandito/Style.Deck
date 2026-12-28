@@ -38,17 +38,17 @@
   after the version (&cache;), so after the first install a boot needs no internet. Downloads are
   pinned to the git tag &version;, and every file is checked against its MD5.
 -->
-<FILE Name="&cache;/StyleDeck.page"><URL>&src;/StyleDeck.page</URL><MD5>e1d2a3da363956261ff04c3adf5f167e</MD5></FILE>
-<FILE Name="&cache;/StyleDeckSettings.page"><URL>&src;/StyleDeckSettings.page</URL><MD5>18fe6779530020b4c4ca7b973d279221</MD5></FILE>
-<FILE Name="&cache;/api.php"><URL>&src;/api.php</URL><MD5>4550135b6775a289c9726e5ceea0f182</MD5></FILE>
-<FILE Name="&cache;/include/sd.php"><URL>&src;/include/sd.php</URL><MD5>2b2cc002b3265cce4b50d0f2e4bbe8ab</MD5></FILE>
-<FILE Name="&cache;/include/publish.php"><URL>&src;/include/publish.php</URL><MD5>746ffd4c6bba6a04bd5d60ceb8712e45</MD5></FILE>
-<FILE Name="&cache;/sd-core.js"><URL>&src;/sd-core.js</URL><MD5>4c0b802916c9b8029f1238968b37623b</MD5></FILE>
-<FILE Name="&cache;/sd-panel.js"><URL>&src;/sd-panel.js</URL><MD5>e0d1d69ca4c6005f37abd87979d473fc</MD5></FILE>
-<FILE Name="&cache;/sd-settings.js"><URL>&src;/sd-settings.js</URL><MD5>8d344fe5f97d0d924e1d00a3ce84eaee</MD5></FILE>
-<FILE Name="&cache;/style-deck.svg"><URL>&src;/style-deck.svg</URL><MD5>8de41cc262adf3ebd47da21f5d58ec26</MD5></FILE>
-<FILE Name="&cache;/style-deck.png"><URL>&src;/style-deck.png</URL><MD5>1ab4746e8b7dffd5a0c07cb637069052</MD5></FILE>
-<FILE Name="&cache;/README.md"><URL>&src;/description.txt</URL><MD5>e240648a152a1b183b5dac6cc31aa4c1</MD5></FILE>
+<FILE Name="&cache;/StyleDeck.page"><URL>&src;/StyleDeck.page</URL><MD5>e1d2a3da363956261ff04c3adf5f167e</MD5><SHA256>69274998ab82e38d0f5bcfb1420eb8835bfc94d4162f40262fbaed228d199ad7</SHA256></FILE>
+<FILE Name="&cache;/StyleDeckSettings.page"><URL>&src;/StyleDeckSettings.page</URL><MD5>18fe6779530020b4c4ca7b973d279221</MD5><SHA256>5e92265e4af1bfb55dc31ae01395c7305d05dbbb724549197a7084433288573a</SHA256></FILE>
+<FILE Name="&cache;/api.php"><URL>&src;/api.php</URL><MD5>4550135b6775a289c9726e5ceea0f182</MD5><SHA256>d4ad693c6cf7656f587aaf14dffd16cafe1d7c0290031fecf110510b760268ac</SHA256></FILE>
+<FILE Name="&cache;/include/sd.php"><URL>&src;/include/sd.php</URL><MD5>2b2cc002b3265cce4b50d0f2e4bbe8ab</MD5><SHA256>f129a8bea17b65bbbed105d90c358f253c8a3030467d5c2298a2b8fb95b63007</SHA256></FILE>
+<FILE Name="&cache;/include/publish.php"><URL>&src;/include/publish.php</URL><MD5>746ffd4c6bba6a04bd5d60ceb8712e45</MD5><SHA256>315e51a26a6c6d08d30c0fd493c51e3fa00ddd1b3d684a7d17d6a102fb1a0b80</SHA256></FILE>
+<FILE Name="&cache;/sd-core.js"><URL>&src;/sd-core.js</URL><MD5>4c0b802916c9b8029f1238968b37623b</MD5><SHA256>1ffb3fdf59977f34b12d006b8ba81ccc62d0b66218d5a342055b0c05c3af31db</SHA256></FILE>
+<FILE Name="&cache;/sd-panel.js"><URL>&src;/sd-panel.js</URL><MD5>e0d1d69ca4c6005f37abd87979d473fc</MD5><SHA256>6566d0fd550960e40a61fb0f1daff5e185ce317da06cf5d0d010ce6f1dbc68db</SHA256></FILE>
+<FILE Name="&cache;/sd-settings.js"><URL>&src;/sd-settings.js</URL><MD5>8d344fe5f97d0d924e1d00a3ce84eaee</MD5><SHA256>a4ad7ddf18557219fa5483901250296d4d64386aaadb6f272fa5d5e5460261ff</SHA256></FILE>
+<FILE Name="&cache;/style-deck.svg"><URL>&src;/style-deck.svg</URL><MD5>8de41cc262adf3ebd47da21f5d58ec26</MD5><SHA256>76b829fca752c9b4457f79d5e752d59b3e90336232cccd108190f31e5d2f546d</SHA256></FILE>
+<FILE Name="&cache;/style-deck.png"><URL>&src;/style-deck.png</URL><MD5>1ab4746e8b7dffd5a0c07cb637069052</MD5><SHA256>6871443ba98181c87c0142be172fb60aa5f7df25ffeccd013e0c13610986a948</SHA256></FILE>
+<FILE Name="&cache;/README.md"><URL>&src;/description.txt</URL><MD5>e240648a152a1b183b5dac6cc31aa4c1</MD5><SHA256>c0b2ddf0ee86467c84f2cf18dc7a65c0b5c38921040f9191cb3f5a5b19177ece</SHA256></FILE>
 
 <FILE Run="/bin/bash">
 <INLINE>
