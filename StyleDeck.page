@@ -1,0 +1,30 @@
+Menu="Buttons:105"
+Title="Style Deck"
+Icon="paint-brush"
+---
+<?php
+/* Style Deck loader: runs in <head> on every page. Adds your saved CSS (after Custom WebUI CSS's, so yours wins a tie),
+   passes the rules that go inside sealed boxes to sd-core.js, and gives the header icon its click. */
+$sd_dir  = '/usr/local/emhttp/plugins/style.deck';
+$sd_live = "$sd_dir/live";
+$sd_cfg  = @parse_ini_file('/boot/config/plugins/style.deck/style.deck.cfg') ?: [];
+$sd_on   = ($sd_cfg['ENABLED'] ?? 'yes') !== 'no';
+$sd_ver  = function ($f) { return @filemtime($f) ?: 0; };
+if ($sd_on && is_file("$sd_live/style.css") && filesize("$sd_live/style.css") > 0)
+  echo '<link id="sd-css" rel="stylesheet" href="/plugins/style.deck/live/style.css?v=' . $sd_ver("$sd_live/style.css") . "\">\n";
+$sd_theme = (@parse_ini_file('/boot/config/plugins/dynamix/dynamix.cfg') ?: [])['theme'] ?? 'white';
+if ($sd_on && $sd_theme === 'black' && is_file("$sd_live/black.css") && filesize("$sd_live/black.css") > 0)
+  echo '<link id="sd-css-black" rel="stylesheet" href="/plugins/style.deck/live/black.css?v=' . $sd_ver("$sd_live/black.css") . "\">\n";
+$sd_inside = ($sd_on && is_file("$sd_live/inside.json")) ? trim((string)@file_get_contents("$sd_live/inside.json")) : '';
+if (($sd_cfg['ICON'] ?? 'yes') === 'no') echo "<style>.nav-item.StyleDeck{display:none!important}</style>\n";
+?>
+<script>
+window.SD_BOOT = {
+  on: <?=json_encode($sd_on)?>,
+  side: <?=json_encode((string)($sd_cfg['SIDE'] ?? ''))?>,
+  inside: <?=($sd_inside !== '' && json_decode($sd_inside) !== null) ? $sd_inside : 'null'?>,
+  panel: "/plugins/style.deck/sd-panel.js?v=<?=$sd_ver("$sd_dir/sd-panel.js")?>"
+};
+function StyleDeck(){ if (window.SDCORE) SDCORE.toggle(); }
+</script>
+<script src="/plugins/style.deck/sd-core.js?v=<?=$sd_ver("$sd_dir/sd-core.js")?>"></script>

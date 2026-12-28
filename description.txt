@@ -1,0 +1,3 @@
+**Style Deck**
+
+Style the Unraid web interface by pointing at it: pick any part of a page and change its colours, borders, spacing and text, live. Your CSS is sorted into groups you can switch on and off, saved with automatic backups, and can be imported from Custom WebUI CSS.

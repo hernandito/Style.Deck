@@ -1,0 +1,115 @@
+<?xml version="1.0" standalone="yes"?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name "style.deck">
+<!ENTITY author "hernandito">
+<!ENTITY version "2026.12.28">
+<!ENTITY github "hernandito/Style.Deck">
+<!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
+<!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
+<!ENTITY cache "/boot/config/plugins/&name;/&version;">
+<!ENTITY src "https://raw.githubusercontent.com/&github;/&version;">
+]>
+<PLUGIN name="&name;"
+        author="&author;"
+        version="&version;"
+        launch="Settings/StyleDeckSettings"
+        icon="style-deck.png"
+        pluginURL="&pluginURL;"
+        support="https://github.com/&github;"
+        min="6.12.0">
+
+<CHANGES>
+###2026.12.28
+- Initial release: your own CSS for the Unraid pages, edited on the page itself.
+- Click the paint-brush icon in the header, pick any part of the page, and change it: the page updates as you type. Quick style for colours (with transparency), borders, corners, padding, margin, shadow, opacity and text; or edit the CSS directly, with suggestions and a colour picker.
+- Changes stay a draft until you press Save. Every save keeps a dated backup (all are kept, black-theme saves too), and a save never overwrites changes made in another tab without asking.
+- Settings > Style Deck: your rules sorted into groups you can switch on and off, the whole file, backups with restore, and settings.
+- Imports your Custom WebUI CSS file on first use (the original is never changed), tells you when both plugins are loading CSS, and can hand your CSS back to it.
+- Rules can reach inside plugin pages that are drawn in a sealed box (shadow DOM), which page CSS normally can't.
+- Variables: see and change any CSS variable on a page, everywhere it is used or for one part only.
+- Safe mode: add ?safe to a page's address to see it without your CSS.
+- Your files are kept in /boot/config/plugins/style.deck/ and stay there if you remove the plugin.
+
+</CHANGES>
+
+<!--
+  OFFLINE-SAFE INSTALL
+  Unraid re-runs this file at every boot. Each file is kept on the flash drive in a folder named
+  after the version (&cache;), so after the first install a boot needs no internet. Downloads are
+  pinned to the git tag &version;, and every file is checked against its MD5.
+-->
+<FILE Name="&cache;/StyleDeck.page"><URL>&src;/StyleDeck.page</URL><MD5>e1d2a3da363956261ff04c3adf5f167e</MD5></FILE>
+<FILE Name="&cache;/StyleDeckSettings.page"><URL>&src;/StyleDeckSettings.page</URL><MD5>18fe6779530020b4c4ca7b973d279221</MD5></FILE>
+<FILE Name="&cache;/api.php"><URL>&src;/api.php</URL><MD5>4550135b6775a289c9726e5ceea0f182</MD5></FILE>
+<FILE Name="&cache;/include/sd.php"><URL>&src;/include/sd.php</URL><MD5>2b2cc002b3265cce4b50d0f2e4bbe8ab</MD5></FILE>
+<FILE Name="&cache;/include/publish.php"><URL>&src;/include/publish.php</URL><MD5>746ffd4c6bba6a04bd5d60ceb8712e45</MD5></FILE>
+<FILE Name="&cache;/sd-core.js"><URL>&src;/sd-core.js</URL><MD5>4c0b802916c9b8029f1238968b37623b</MD5></FILE>
+<FILE Name="&cache;/sd-panel.js"><URL>&src;/sd-panel.js</URL><MD5>e0d1d69ca4c6005f37abd87979d473fc</MD5></FILE>
+<FILE Name="&cache;/sd-settings.js"><URL>&src;/sd-settings.js</URL><MD5>8d344fe5f97d0d924e1d00a3ce84eaee</MD5></FILE>
+<FILE Name="&cache;/style-deck.svg"><URL>&src;/style-deck.svg</URL><MD5>8de41cc262adf3ebd47da21f5d58ec26</MD5></FILE>
+<FILE Name="&cache;/style-deck.png"><URL>&src;/style-deck.png</URL><MD5>1ab4746e8b7dffd5a0c07cb637069052</MD5></FILE>
+<FILE Name="&cache;/README.md"><URL>&src;/description.txt</URL><MD5>e240648a152a1b183b5dac6cc31aa4c1</MD5></FILE>
+
+<FILE Run="/bin/bash">
+<INLINE>
+<![CDATA[
+NAME="style.deck"
+VERSION="]]>&version;<![CDATA["
+PLUGDIR="/usr/local/emhttp/plugins/$NAME"
+CONF="/boot/config/plugins/$NAME"
+CACHE="$CONF/$VERSION"
+
+# Lay down a clean copy of this version from the flash cache
+rm -rf "$PLUGDIR"
+mkdir -p "$PLUGDIR"
+cp -r "$CACHE"/. "$PLUGDIR"/
+
+# Remove cached files from older versions (your CSS, backups and settings are not in these folders)
+for d in "$CONF"/*/; do
+  v=$(basename "$d")
+  case "$v" in
+    20[0-9][0-9].[0-9][0-9].[0-9][0-9]*) [ "$v" != "$VERSION" ] && rm -rf "$d" ;;
+  esac
+done
+
+chown -R root:root "$PLUGDIR"
+chmod -R 755 "$PLUGDIR"
+
+# Rebuild what the pages load from your files on the flash (RAM is empty after a reboot)
+/usr/bin/php "$PLUGDIR/include/publish.php"
+
+echo ""
+echo "----------------------------------------------------"
+echo " Style Deck has been installed."
+echo " Version: $VERSION"
+echo " Open it at Settings > Style Deck, or click the"
+echo " paint-brush icon in the header on any page."
+echo "----------------------------------------------------"
+echo ""
+]]>
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+<![CDATA[
+NAME="style.deck"
+PLUGDIR="/usr/local/emhttp/plugins/$NAME"
+CONF="/boot/config/plugins/$NAME"
+
+rm -rf "$PLUGDIR"
+for d in "$CONF"/20[0-9][0-9].[0-9][0-9].[0-9][0-9]*/; do [ -d "$d" ] && rm -rf "$d"; done
+
+echo ""
+echo "--------------------------------------------------------------------------"
+echo " Style Deck has been uninstalled."
+echo " Your CSS, backups and settings were kept in /boot/config/plugins/style.deck/"
+echo " If you reinstall Style Deck, it picks them up again."
+echo " If you switched Custom WebUI CSS off, switch it back on in its own settings"
+echo " (Settings > Custom WebUI CSS) to keep your pages styled."
+echo "--------------------------------------------------------------------------"
+echo ""
+]]>
+</INLINE>
+</FILE>
+</PLUGIN>

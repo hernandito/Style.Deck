@@ -1,0 +1,7 @@
+Menu="Utilities"
+Title="Style Deck"
+Icon="<img src='/plugins/style.deck/style-deck.svg' class='PanelImg' alt=''>"
+Markdown="false"
+---
+<div id="sd-app"></div>
+<script src="/plugins/style.deck/sd-settings.js?v=<?=@filemtime('/usr/local/emhttp/plugins/style.deck/sd-settings.js')?>"></script>
