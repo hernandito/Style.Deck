@@ -52,6 +52,7 @@ Open the panel with the paint-brush icon in Unraid's top bar (it can be hidden i
 - **Sections**: your rules sorted into groups (per page or plugin, and Unraid-wide), each with an on/off switch. Name your own groups with a `/* @section My things */` line.
 - **Whole file**: the complete CSS in one editor, plus extra CSS for the black theme only.
 - **Backups**: a dated copy before every save, of both your CSS and the black-theme CSS. All are kept (nothing is deleted), with View and Restore.
+- **Tidy up**: finds the same selector written more than once, lines that are overridden, broken or stray, and empty rules, and fixes them **without changing how your pages look**. It runs when you import from Custom WebUI CSS (the untidied copy is kept in Backups) and any time from the Settings tab, as a draft you check before saving.
 - **Settings**: switch Style Deck on or off, the header icon, where the panel opens, export, and safe mode.
 
 <p align="center">

@@ -14,6 +14,7 @@
   let doc = null, orig = '', text = '', rules = [], origRules = [], serverHash = '';
   let tab = 'sections', q = '', openSec = new Set(), peek = new Set(), showChanges = false, fileWhich = 'main', black = '', blackDirty = false;
   let setup = 1, ask = null, conflict = null, saving = false;
+  let tidyOn = true, tidyShow = false, tidyRes = null; // Tidy up: on the import step, and the Settings card's last check
 
   /* ---------- the same small parser as the panel ---------- */
   function parse(t){
@@ -128,6 +129,180 @@
     });
     return fixed.join('\n');
   }
+  /* ---------- tidy up: duplicates and broken bits, without changing how anything looks ----------
+     Only changes that can't change what you see: the browser itself decides what is valid and which properties a
+     line sets (a shorthand like "background" sets many). Kept as they are: anything vendor-prefixed (-webkit- etc.),
+     selectors with pseudo-classes the browser doesn't know (another browser may), nested CSS, switched-off rules. */
+  const TSHEET = (() => { try { return new CSSStyleSheet(); } catch (e) { return null; } })();
+  const VENDOR = /-(webkit|moz|ms|o)-/i;
+  function setsOf(prop, val){ // the properties this one line sets, per this browser; [] when the browser rejects it
+    if (prop.startsWith('--')) return [prop];
+    try { TSHEET.replaceSync('x{' + prop + ':' + val + '}'); } catch (e) { return []; }
+    const st = TSHEET.cssRules[0] && TSHEET.cssRules[0].style;
+    return st ? [...st] : [];
+  }
+  // Selector strength ("specificity") and whether two selectors could ever hit the same element. Rule order only
+  // matters between rules of equal strength that can hit the same element; when unsure, assume it matters.
+  function splitSel(sel){ const out = []; let d = 0, s = 0, q = ''; for (let i = 0; i < sel.length; i++) { const c = sel[i]; if (q) { if (c === q) q = ''; continue; } if (c === '"' || c === "'") q = c; else if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; else if (c === ',' && !d) { out.push(sel.slice(s, i).trim()); s = i + 1; } } out.push(sel.slice(s).trim()); return out; }
+  const PE = /::[\w-]+|:(?:before|after|first-line|first-letter)\b/g;
+  function spec(sel){ // [ids, classes+attributes+pseudo-classes, types+pseudo-elements], or null when unsure (:is(), escapes…)
+    let s = sel.replace(/\/\*.*?\*\//g, '').trim();
+    if (/[()\\]/.test(s)) return null;
+    s = s.replace(/"[^"]*"|'[^']*'/g, '""');
+    const attrs = (s.match(/\[[^\]]*\]/g) || []).length; s = s.replace(/\[[^\]]*\]/g, '');
+    const pes = (s.match(PE) || []).length; s = s.replace(PE, '');
+    const types = s.split(/[\s>+~]+/).filter((x) => /^[a-zA-Z]/.test(x)).length;
+    return [(s.match(/#[\w-]+/g) || []).length, (s.match(/\.[\w-]+/g) || []).length + attrs + (s.match(/:[\w-]+/g) || []).length, types + pes];
+  }
+  function subject(sel){ const last = sel.replace(/\[[^\]]*\]/g, '').trim().split(/[\s>+~]+/).pop() || ''; return { type: (last.match(/^[a-zA-Z][\w-]*/) || [''])[0].toLowerCase(), id: (last.match(/#([\w-]+)/) || [, ''])[1] }; }
+  function mayClash(selA, selX){ // could a rule with selector list selX change the order-outcome for rule selA?
+    return splitSel(selA).some((a) => splitSel(selX).some((x) => {
+      const sa = spec(a), sx = spec(x); if (!sa || !sx) return true;
+      if (sa.join() !== sx.join()) return false;
+      const ua = subject(a), ux = subject(x);
+      if (ua.type && ux.type && ua.type !== ux.type) return false;
+      if (ua.id && ux.id && ua.id !== ux.id) return false;
+      return true;
+    }));
+  }
+  const knownProp = (p) => p.startsWith('--') || (window.CSS && CSS.supports(p, 'inherit'));
+  function selOk(sel){ try { TSHEET.replaceSync(sel + '{}'); return TSHEET.cssRules.length === 1; } catch (e) { return false; } }
+  // a rule's declarations, with where each one sits in the text
+  function declsOf(t, r){
+    let open = -1;
+    for (let k = r.start; k < r.end; k++) { if (t[k] === '/' && t[k + 1] === '*') { k = t.indexOf('*/', k + 2) + 1; continue; } if (t[k] === '"' || t[k] === "'") { const q = t[k]; k++; while (k < r.end && t[k] !== q) { if (t[k] === '\\') k++; k++; } continue; } if (t[k] === '{') { open = k; break; } }
+    const bodyE = r.end - 1, out = { open, close: bodyE, decls: [], notes: [], nested: false };
+    let k = open + 1, segS = k, depth = 0;
+    const flush = (segE, semi) => {
+      let cs = segS;
+      for (;;) { while (cs < segE && /\s/.test(t[cs])) cs++; if (t[cs] === '/' && t[cs + 1] === '*') { const ce = t.indexOf('*/', cs + 2) + 2; out.notes.push(t.slice(cs, ce)); cs = ce; continue; } break; }
+      if (cs >= segE) return;
+      let ce = segE; while (ce > cs && /\s/.test(t[ce - 1])) ce--;
+      const code = t.slice(cs, ce);
+      if (code.includes('{')) { out.nested = true; return; }
+      let e = semi ? segE + 1 : ce, tail = '';
+      const m = /^[ \t]*(\/\*.*?\*\/)/.exec(t.slice(e, t.indexOf('\n', e) < 0 ? t.length : t.indexOf('\n', e)));
+      if (semi && m) { tail = m[1]; e += m[0].length; }
+      const colon = code.indexOf(':');
+      if (colon < 1) { out.decls.push({ s: cs, e, code, tail, stray: true }); return; }
+      const prop = code.slice(0, colon).trim(), val = code.slice(colon + 1).trim();
+      out.decls.push({ s: cs, e, code, tail, prop: prop.startsWith('--') ? prop : prop.toLowerCase(), val, imp: /!\s*important\s*$/i.test(val) });
+    };
+    while (k < bodyE) {
+      const c = t[k];
+      if (c === '/' && t[k + 1] === '*') { k = t.indexOf('*/', k + 2) + 2; if (k < 2) k = bodyE; continue; }
+      if (c === '"' || c === "'") { k++; while (k < bodyE && t[k] !== c) { if (t[k] === '\\') k++; k++; } k++; continue; }
+      if (c === '(' || c === '{') depth++; else if ((c === ')' || c === '}') && depth > 0) depth--;
+      else if (c === ';' && depth === 0) { flush(k, true); segS = k + 1; }
+      k++;
+    }
+    flush(bodyE, false);
+    // tails were also seen as notes of the next segment: drop those copies
+    out.notes = out.notes.filter((n) => !out.decls.some((d) => d.tail === n));
+    return out;
+  }
+  function tidy(src){
+    if (!TSHEET) return { text: src, fixes: [] };
+    const eol = src.includes('\r\n') ? '\r\n' : '\n', t = src;
+    const lineAt = (i) => t.slice(0, i).split('\n').length;
+    const fixes = [];
+    const R = parse(t).map((r) => {
+      const d = declsOf(t, r);
+      const inside = (t.slice(r.start, r.end).match(INSIDE_RE) || [])[1] || '';
+      const key = r.sel.replace(/\/\*.*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([,>+~])\s*/g, '$1').trim() + '|' + (r.media || '') + '|' + inside;
+      const decls = d.decls.map((x) => ({ ...x, sets: x.stray ? [] : setsOf(x.prop, x.val), line: lineAt(x.s) }));
+      return { ...r, ...d, decls, key, keep: [...decls], gone: false, changed: false, skip: r.off || d.nested || d.open < 0 };
+    });
+    const live = (x) => !x.stray && x.sets.length;
+    const covers = (a, b) => live(a) && live(b) && !VENDOR.test(a.code + b.code) && a.sets.every((p) => b.sets.includes(p)) && (b.imp || !a.imp);
+    // 1. broken bits inside each rule
+    R.forEach((r) => {
+      if (r.skip) return;
+      if (!selOk(r.sel) && !/:|\\/.test(r.sel) && !VENDOR.test(r.sel)) {
+        r.gone = true; fixes.push({ line: r.line, sel: r.sel, what: 'The selector isn’t valid CSS, so this rule never applied. Removed.' }); return;
+      }
+      // [class^=‘mem’]: curly quotes typed instead of straight ones. Browsers read them as part of the name, so the rule
+      // looks for a class that literally starts with ‘ and never matches anything.
+      if (/\[[^\]]*=\s*[‘’“”][^\]]*\]/.test(r.sel) && !r.sel.split(',').some((p) => !/\[[^\]]*=\s*[‘’“”][^\]]*\]/.test(p))) {
+        r.gone = true; fixes.push({ line: r.line, sel: r.sel, what: 'Curly quotes (‘ ’) instead of straight quotes (\' \'), so this rule looks for a name that starts with ‘ and never applied. Removed.' }); return;
+      }
+      r.keep = r.decls.filter((x) => {
+        if (x.stray) { fixes.push({ line: x.line, sel: r.sel, what: `A stray “${x.code}” the browser ignored. Removed.` }); return false; }
+        if (!x.sets.length && knownProp(x.prop) && !VENDOR.test(x.code)) { fixes.push({ line: x.line, sel: r.sel, what: `“${x.code}” isn’t valid CSS, so the browser ignored it. Removed.` }); return false; }
+        return true;
+      });
+      const dead = r.keep.filter((a, i) => r.keep.slice(i + 1).some((b) => covers(a, b)));
+      dead.forEach((a) => fixes.push({ line: a.line, sel: r.sel, what: `“${a.code}” is set again further down in the same rule, so it never counted. Removed.` }));
+      r.keep = r.keep.filter((a) => !dead.includes(a));
+      if (r.keep.length !== r.decls.length) r.changed = true;
+    });
+    // 2. the same selector more than once: drop what the later copy overrides, then merge when nothing in between could care
+    // moving these lines of rule M past the rules between positions i and j: could that change anything?
+    // Only a rule in between that sets one of the same properties, with the same !important, with a selector of equal
+    // strength that could hit the same element. The first such rule is returned (for the explanation).
+    const blocker = (decls, M, i, j) => {
+      for (let k = i + 1; k < j; k++) {
+        const X = R[k];
+        if (X.gone || X.off) continue;
+        if (X.nested || X.skip) return X;
+        if (!mayClash(M.sel, X.sel)) continue;
+        if (decls.some((d) => !d.sets.length || X.keep.some((x) => x.imp === d.imp && x.sets.some((p) => d.sets.includes(p))))) return X;
+      }
+      return null;
+    };
+    for (let pass = 0; pass < 5; pass++) {
+      let did = false;
+      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+        const A = R[i], B = R[j];
+        if (A.gone || B.gone || A.skip || B.skip || A.key !== B.key) continue;
+        const dead = A.keep.filter((a) => B.keep.some((b) => covers(a, b)));
+        A.keep = A.keep.filter((a) => !dead.includes(a));
+        const sel = A.sel.replace(/\s+/g, ' ');
+        const why = dead.length ? ` (${dead.map((d) => d.prop).join(', ')} from line ${A.line} never counted: line ${B.line} sets ${dead.length > 1 ? 'them' : 'it'} again)` : '';
+        if (!A.keep.length) { A.gone = true; did = true; fixes.push({ line: A.line, sel, what: `Same selector again at line ${B.line}, which overrides everything here${why}. The copy at line ${A.line} is removed.` }); continue; }
+        const up = blocker(B.keep, B, i, j);
+        if (!up) { A.keep = A.keep.concat(B.keep); A.changed = true; B.gone = true; did = true; fixes.push({ line: A.line, sel, what: `Same selector at lines ${A.line} and ${B.line}: merged into one rule at line ${A.line}${why}.` }); continue; }
+        const down = blocker(A.keep, A, i, j);
+        if (!down) { B.keep = A.keep.concat(B.keep); B.changed = true; A.gone = true; did = true; fixes.push({ line: A.line, sel, what: `Same selector at lines ${A.line} and ${B.line}: merged into one rule at line ${B.line}${why}.` }); continue; }
+        if (dead.length) { A.changed = true; did = true; }
+        if (!A.apart) { A.apart = true; fixes.push({ info: !dead.length, line: A.line, sel, what: `Same selector at lines ${A.line} and ${B.line}${why}${dead.length ? '; the rest is' : ':'} left as two rules, because the rule at line ${up.line} (${up.sel.replace(/\s+/g, ' ').slice(0, 60)}) sets the same properties in between and merging could change what you see.` }); }
+      }
+      // a merged rule can now set something twice
+      R.forEach((r) => { if (r.gone || r.skip) return; const dd = r.keep.filter((a, i) => r.keep.slice(i + 1).some((b) => covers(a, b))); if (dd.length) { r.keep = r.keep.filter((a) => !dd.includes(a)); r.changed = true; did = true; } });
+      if (!did) break;
+    }
+    // 3. empty rules
+    R.forEach((r) => { if (!r.gone && !r.skip && !r.keep.length && !r.notes.length && !r.decls.some((x) => x.stray)) { if (!r.decls.length) fixes.push({ line: r.line, sel: r.sel, what: 'An empty rule. Removed.' }); r.gone = true; } });
+    // write it out, from the end so the positions stay right
+    let out = t;
+    R.slice().sort((a, b) => b.start - a.start).forEach((r) => {
+      if (r.gone) {
+        let s = r.start, e = r.end;
+        while (e < out.length && (out[e] === ' ' || out[e] === '\t')) e++;
+        if (out.startsWith(eol, e)) e += eol.length;
+        const ls = out.lastIndexOf('\n', s - 1) + 1;
+        if (!out.slice(ls, s).trim()) s = ls; // the rule started its line: take the indent too
+        const a = out.slice(0, s); let b = out.slice(e);
+        // leave at most one blank line where the rule was
+        const n = (x) => (x.match(/(\r?\n)/g) || []).length;
+        const endA = (a.match(/(\r?\n)+$/) || [''])[0], startB = (b.match(/^(\r?\n)+/) || [''])[0];
+        if (n(endA) + n(startB) > 2) b = b.slice(startB.length).replace(/^/, eol.repeat(Math.max(0, 2 - n(endA))));
+        out = a + b;
+        return;
+      }
+      if (!r.changed) return;
+      const head = out.slice(r.start, r.open + 1), oneLine = !t.slice(r.start, r.end).includes('\n');
+      const ind = (t.slice(r.open + 1, r.close).match(/\n([ \t]+)\S/) || [, '  '])[1];
+      const lines = r.notes.concat(r.keep.map((d) => d.code + ';' + (d.tail ? ' ' + d.tail : '')));
+      const body = oneLine && lines.length <= 1 ? ' ' + lines.join(' ') + ' }' : eol + lines.map((l) => ind + l).join(eol) + eol + '}';
+      out = out.slice(0, r.start) + head + body + out.slice(r.end);
+    });
+    fixes.sort((a, b) => a.line - b.line);
+    // notes that change nothing ("left as two rules") are listed for information, but are not fixes
+    return { text: out, fixes: fixes.filter((f) => !f.info), notes: fixes.filter((f) => f.info) };
+  }
+  window.SDTIDY = tidy; // for tests
+
   async function save(force){
     if (saving) return;
     saving = true; render();
@@ -211,6 +386,15 @@
   .rowr.off .sel{text-decoration:line-through}
   pre.code{margin:0 12px 8px;padding:8px 10px;background:#262626;color:#e8e8e8;border-radius:7px;font:12px/1.55 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
   textarea.file{width:100%;height:60vh;border:1px solid #c8c8c8;border-radius:8px;padding:10px 12px;font:12.5px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;background:#262626;color:#80eb90;resize:vertical;tab-size:2;caret-color:#fff}
+  .tidy{border:1px solid #c9dcc0;background:#f3f9ef;border-radius:8px;padding:10px 12px;margin:10px 0 4px}
+  .tidy label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+  .tidy input{margin-top:3px;accent-color:#d45e0b}
+  .tfix{list-style:none;margin:8px 0 0;padding:0;max-height:340px;overflow:auto;border:1px solid #d8d8d8;border-radius:8px;background:#fff}
+  .tfix li{display:grid;grid-template-columns:64px 1fr;gap:1px 10px;padding:7px 10px;border-top:1px solid #eee}
+  .tfix li:first-child{border-top:0}
+  .tfix .tln{grid-row:span 2;color:#777;font-size:12px;padding-top:1px}
+  .tfix li.info{color:#666;background:#fafafa}
+  .tfix code{font-size:12px;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tagblk{display:inline-block;background:#262626;color:#fff;border-radius:5px;padding:0 6px;font-size:11px;font-weight:700;margin-right:4px}
   textarea.file:focus{outline:none;border-color:#7c9be0}
   .seg{display:inline-flex;border:1px solid #b4b4b4;border-radius:7px;overflow:hidden}
@@ -230,7 +414,7 @@
   .card h3{margin:0;font-size:14px}
   .card p{margin:0;font-size:13px;color:#444}
   .opt{display:flex;gap:10px;align-items:center;font-size:13px;flex-wrap:wrap}
-  .ok{color:#15803d;font-weight:600}.no{color:#b45309;font-weight:600}
+  .ok{color:#088908;font-weight:400}.no{color:#b45309;font-weight:600}
   .setup{border:1px solid #b4b4b4;border-top:0;background:#fff;border-radius:0 0 8px 8px;padding:14px;display:flex;flex-direction:column;gap:10px}
   .stag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:#fdf0d8;color:#8a4b06}
   .cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
@@ -257,15 +441,24 @@
   }
   function tabHTML(){ return tab === 'sections' ? sectionsHTML() : tab === 'file' ? fileHTML() : tab === 'backups' ? backupsHTML() : settingsHTML(); }
 
+  const fixListHTML = (fx, notes) => `<ul class="tfix">${fx.concat(notes || []).sort((a, b) => a.line - b.line).map((f) => `<li${f.info ? ' class="info"' : ''}><span class="tln">Line ${f.line}</span><code title="${esc(f.sel)}">${esc(f.sel)}</code><span>${f.info ? '<b>For information:</b> ' : ''}${esc(f.what)}</span></li>`).join('')}</ul>`;
+  const fixCount = (n) => `${n} thing${n === 1 ? '' : 's'}`;
+
   /* first run: import from Custom WebUI CSS, or start empty */
   function setupHTML(){
     const cc = doc.customcss;
     if (setup === 2 && doc.customText != null) {
       const src = doc.customText, list = parse(src), secs = sections(list, src), own = secs.filter((s) => !s.wide), wide = secs.filter((s) => s.wide);
       const line = (s) => `<div class="sec"><div class="sech" style="cursor:default"><span class="sw static" role="img" aria-label="on"><span class="t" style="background:#d45e0b"></span></span><span class="sname">${esc(s.name)}</span><span class="count">${s.rules.length} rule${s.rules.length > 1 ? 's' : ''}</span></div></div>`;
+      const td = tidy(src), n = td.fixes.length;
+      const tidyBox = n
+        ? `<div class="tidy"><label><input type="checkbox" data-tidyon ${tidyOn ? 'checked' : ''}><span><b>Tidy up while importing</b> (${fixCount(n)}): the same selector written twice is merged, and lines that were overridden, broken or stray are removed. <b>Your pages look exactly the same.</b> The untidied copy is kept in Backups.</span></label>`
+          + `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="tidy-show">${tidyShow ? 'Hide the list' : `Show the ${fixCount(n)}`}</button></div>${tidyShow ? fixListHTML(td.fixes, td.notes) : ''}</div>`
+        : '<p class="hint">Checked for duplicate rules and broken bits: none found.</p>';
       return `<p class="hint" style="margin:0">This is how your rules will be grouped. You can switch groups off, look at each rule, or name your own groups any time later.</p>`
         + (own.length ? `<div class="grp">Pages and plugins</div>${own.map(line).join('')}` : '')
         + (wide.length ? `<div class="grp">Unraid-wide</div>${wide.map(line).join('')}` : '')
+        + tidyBox
         + `<div class="row" style="margin-top:4px"><span class="hint">${list.length} rules in ${secs.length} groups. They are copied to <code>${esc(doc.paths.css)}</code>; your original file stays exactly as it is.</span><span class="grow"></span><button class="btn" data-setup="back">Back</button><button class="btn pri" data-setup="import">Import ${list.length} rules</button></div>`;
     }
     if (cc && cc.hasFile) {
@@ -384,6 +577,12 @@
              <div class="row">${cc.enabled ? '<button class="btn" data-act="ask-cc-off">Switch it off…</button>' : '<button class="btn" data-act="cc-on">Switch it back on</button>'}</div>
              ${hand}<p class="hint">Hand back copies your CSS into its file and switches it on, so your look stays if you ever remove Style Deck.</p>`
           : '<p>Not installed. Style Deck doesn’t need it.</p>'}</div>
+      <div class="card"><h3>Tidy up</h3>
+        <p>Finds the same selector written twice, lines that are overridden, broken or stray, and empty rules, and fixes them <b>without changing how your pages look</b>.</p>
+        <div class="row"><button class="btn" data-act="tidy-check">Check my CSS</button></div>
+        ${tidyRes ? (tidyRes.fixes.length
+          ? `<p><b>${fixCount(tidyRes.fixes.length)} to tidy up:</b></p>${fixListHTML(tidyRes.fixes, tidyRes.notes)}<div class="row" style="margin-top:8px"><button class="btn pri" data-act="tidy-apply">Tidy up (as a draft)</button><button class="btn" data-act="tidy-cancel">Cancel</button><span class="hint">Nothing changes until you press Save, and a backup is kept.</span></div>`
+          : '<p class="ok"><b>Nothing to tidy up.</b> No duplicate rules or broken bits found.</p>' + (tidyRes.notes.length ? fixListHTML([], tidyRes.notes) : '')) : ''}</div>
       <div class="card"><h3>Safe mode</h3>
         <p>If a rule ever makes a page hard to use, open the page with <code>?safe</code> at the end of its address (for example <code>/Docker?safe</code>). The page is then shown <b>without your CSS</b>, so you can fix or switch off the rule.</p>
         <div class="row"><a class="btn" href="${location.pathname}?safe">Try it on this page</a></div></div>
@@ -393,6 +592,7 @@
   /* ---------- events ---------- */
   root.addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.matches && t.matches('[data-tidyon]')) { tidyOn = t.checked; return; }
     const st = t.closest('[data-setup]');
     if (st) {
       const k = st.dataset.setup;
@@ -401,7 +601,16 @@
       st.disabled = true;
       const { j } = await post({ action: k === 'import' ? 'import' : 'start-empty' });
       if (!j.ok) { toast('Something went wrong: ' + (j.error || 'unknown problem')); st.disabled = false; return; }
-      takeDoc(j, false); tab = 'sections'; render();
+      takeDoc(j, false); tab = 'sections';
+      // Tidy up while importing: saved as a second step, so the backup made by that save is the untidied import
+      const td = k === 'import' && tidyOn ? tidy(orig) : null;
+      if (td && td.fixes.length) {
+        const imported = origRules.length;
+        const r2 = await post({ action: 'save', text: td.text, base: serverHash, note: `Tidied up on import: ${fixCount(td.fixes.length)} (looks the same)`, force: '0' });
+        if (r2.j.ok) { await reload(); toast(`Imported ${imported} rules and tidied up ${fixCount(td.fixes.length)}. The untidied copy is in Backups.`); return; }
+        render(); toast('Imported. Tidying up didn’t save (' + (r2.j.error || 'unknown problem') + '); you can run it from the Settings tab.'); return;
+      }
+      render();
       toast(k === 'import' ? `Imported ${origRules.length} rules. A first backup was kept.` : 'Your CSS file is ready.');
       return;
     }
@@ -409,6 +618,14 @@
     const act = t.closest('[data-act]');
     if (act) {
       const k = act.dataset.act;
+      if (k === 'tidy-show') { tidyShow = !tidyShow; render(); return; }
+      if (k === 'tidy-check') { tidyRes = tidy(text); render(); return; }
+      if (k === 'tidy-cancel') { tidyRes = null; render(); return; }
+      if (k === 'tidy-apply') {
+        if (!tidyRes) return;
+        const n = tidyRes.fixes.length; text = tidyRes.text; rules = parse(text); tidyRes = null; saveDraft(true); render();
+        toast(`Tidied up ${fixCount(n)} as a draft. Look at your pages, then Save (a backup is kept) or Discard.`); return;
+      }
       if (k === 'save') { save(false); return; }
       if (k === 'keep-mine') { save(true); return; }
       if (k === 'keep-theirs') { orig = conflict.css || ''; text = orig; serverHash = conflict.hash; origRules = parse(orig); rules = parse(text); ls.set(K_DRAFT, null); conflict = null; render(); toast('Now showing the saved CSS. Your draft was dropped.'); return; }

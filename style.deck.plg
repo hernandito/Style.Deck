@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name "style.deck">
 <!ENTITY author "hernandito">
-<!ENTITY version "2026.12.28">
+<!ENTITY version "2026.12.28a">
 <!ENTITY github "hernandito/Style.Deck">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
@@ -19,6 +19,10 @@
         min="6.12.0">
 
 <CHANGES>
+###2026.12.28a
+- New: Tidy up. Finds the same selector written more than once, lines that are overridden by a later one, broken or stray bits (like a lone "!important" or curly quotes in a selector) and empty rules, and fixes them without changing how your pages look.
+- It runs when you import from Custom WebUI CSS (ticked by default, with the list of what it will do; the untidied copy is kept in Backups), and any time from Settings &gt; Style Deck &gt; Settings &gt; Tidy up, as a draft you can look at before saving.
+- It only makes changes that cannot change what you see. Rules are merged only when no rule in between could get in the way; anything it can't be sure about (vendor-prefixed lines, newer selectors, nested CSS) is left as it is.
 ###2026.12.28
 - Initial release: your own CSS for the Unraid pages, edited on the page itself.
 - Click the paint-brush icon in the header, pick any part of the page, and change it: the page updates as you type. Quick style for colours (with transparency), borders, corners, padding, margin, shadow, opacity and text; or edit the CSS directly, with suggestions and a colour picker.
@@ -45,7 +49,7 @@
 <FILE Name="&cache;/include/publish.php"><URL>&src;/include/publish.php</URL><MD5>746ffd4c6bba6a04bd5d60ceb8712e45</MD5><SHA256>315e51a26a6c6d08d30c0fd493c51e3fa00ddd1b3d684a7d17d6a102fb1a0b80</SHA256></FILE>
 <FILE Name="&cache;/sd-core.js"><URL>&src;/sd-core.js</URL><MD5>4c0b802916c9b8029f1238968b37623b</MD5><SHA256>1ffb3fdf59977f34b12d006b8ba81ccc62d0b66218d5a342055b0c05c3af31db</SHA256></FILE>
 <FILE Name="&cache;/sd-panel.js"><URL>&src;/sd-panel.js</URL><MD5>e0d1d69ca4c6005f37abd87979d473fc</MD5><SHA256>6566d0fd550960e40a61fb0f1daff5e185ce317da06cf5d0d010ce6f1dbc68db</SHA256></FILE>
-<FILE Name="&cache;/sd-settings.js"><URL>&src;/sd-settings.js</URL><MD5>8d344fe5f97d0d924e1d00a3ce84eaee</MD5><SHA256>a4ad7ddf18557219fa5483901250296d4d64386aaadb6f272fa5d5e5460261ff</SHA256></FILE>
+<FILE Name="&cache;/sd-settings.js"><URL>&src;/sd-settings.js</URL><MD5>a76ca9a0123e0d95aab1c4afcf157612</MD5><SHA256>afec05539b159f889cefafa20543f75677e9c175fdfced6881d7b59302bc5e78</SHA256></FILE>
 <FILE Name="&cache;/style-deck.svg"><URL>&src;/style-deck.svg</URL><MD5>8de41cc262adf3ebd47da21f5d58ec26</MD5><SHA256>76b829fca752c9b4457f79d5e752d59b3e90336232cccd108190f31e5d2f546d</SHA256></FILE>
 <FILE Name="&cache;/style-deck.png"><URL>&src;/style-deck.png</URL><MD5>1ab4746e8b7dffd5a0c07cb637069052</MD5><SHA256>6871443ba98181c87c0142be172fb60aa5f7df25ffeccd013e0c13610986a948</SHA256></FILE>
 <FILE Name="&cache;/README.md"><URL>&src;/description.txt</URL><MD5>e240648a152a1b183b5dac6cc31aa4c1</MD5><SHA256>c0b2ddf0ee86467c84f2cf18dc7a65c0b5c38921040f9191cb3f5a5b19177ece</SHA256></FILE>
