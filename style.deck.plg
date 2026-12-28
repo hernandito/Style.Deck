@@ -15,7 +15,7 @@
         launch="Settings/StyleDeckSettings"
         icon="style-deck.png"
         pluginURL="&pluginURL;"
-        support="https://github.com/&github;"
+        support="https://forums.unraid.net/topic/201753-plugin-style-deck-%F0%9F%8E%A8-style-the-unraid-web-interface-by-pointing-at-it/"
         min="6.12.0">
 
 <CHANGES>

@@ -93,6 +93,10 @@ Plugins › Install Plugin, and paste:
 https://raw.githubusercontent.com/hernandito/Style.Deck/main/style.deck.plg
 ```
 
+## Support
+
+Questions, ideas and bug reports: the [Style Deck thread on the unRAID forum](https://forums.unraid.net/topic/201753-plugin-style-deck-%F0%9F%8E%A8-style-the-unraid-web-interface-by-pointing-at-it/).
+
 ## For developers
 
 | Path | What it is |
