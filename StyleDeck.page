@@ -16,13 +16,14 @@ $sd_theme = (@parse_ini_file('/boot/config/plugins/dynamix/dynamix.cfg') ?: [])[
 if ($sd_on && $sd_theme === 'black' && is_file("$sd_live/black.css") && filesize("$sd_live/black.css") > 0)
   echo '<link id="sd-css-black" rel="stylesheet" href="/plugins/style.deck/live/black.css?v=' . $sd_ver("$sd_live/black.css") . "\">\n";
 $sd_inside = ($sd_on && is_file("$sd_live/inside.json")) ? trim((string)@file_get_contents("$sd_live/inside.json")) : '';
+$sd_inside = json_encode(json_decode($sd_inside), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 if (($sd_cfg['ICON'] ?? 'yes') === 'no') echo "<style>.nav-item.StyleDeck{display:none!important}</style>\n";
 ?>
 <script>
 window.SD_BOOT = {
   on: <?=json_encode($sd_on)?>,
   side: <?=json_encode((string)($sd_cfg['SIDE'] ?? ''))?>,
-  inside: <?=($sd_inside !== '' && json_decode($sd_inside) !== null) ? $sd_inside : 'null'?>,
+  inside: <?=$sd_inside === false ? 'null' : $sd_inside?>,
   panel: "/plugins/style.deck/sd-panel.js?v=<?=$sd_ver("$sd_dir/sd-panel.js")?>"
 };
 function StyleDeck(){ if (window.SDCORE) SDCORE.toggle(); }
